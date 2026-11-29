@@ -4,7 +4,7 @@ Capa de compatibilidad experimental para ejecutar en Windows 11 x64 la versión 
 
 ## Descargar la prueba de arranque
 
-1. Inicia sesión en GitHub y abre la [compilación de prueba para Windows](https://github.com/casiproencia/VIctory-JC/actions/runs/46314058721). Cuando finalice correctamente, baja a **Artifacts** y descarga **VIctory-JC-Prueba-Windows-Zen3**.
+1. Inicia sesión en GitHub y abre la [compilación de prueba para Windows](https://github.com/casiproencia/VIctory-JC/actions/runs/46314058721). La compilación terminó correctamente. En **Artifacts** encontrarás [VIctory-JC-Prueba-Windows-Zen3](https://github.com/casiproencia/VIctory-JC/actions/runs/46314058721/artifacts/15331606035).
 2. Descomprime el ZIP completo en una carpeta nueva, por ejemplo `D:\VIctory-JC-Prueba`.
 3. Abre **Probar.cmd**. La primera vez, cuando lo pida, arrastra a esa ventana el **victory.exe de VIctory-LITE v5.3** que ya tengas y pulsa Intro. Usa el ejecutable del port anterior, distinto del ejecutable del juego. Si ya tienes un `bcpack-tables.bin` compatible, también puedes indicarlo.
 4. Si tu juego está en `D:\GTA VI v1.0.2.1`, el lanzador lo buscará ahí. Si está en otro lugar, indica la carpeta que contiene `game_scarlett_master.exe`.
@@ -68,6 +68,10 @@ La base exacta es [VIctory-LITE v5.3, commit f702b80](https://github.com/vix0e0e
 - [Estado del proyecto](PROJECT_STATE.md) · [Hoja de ruta](ROADMAP.md) · [Siguiente trabajo](NEXT_STEPS.md)
 - [Equipo y configuración](HARDWARE.md) · [Optimizaciones y comparativa de ports](OPTIMIZATIONS.md) · [Problemas conocidos](KNOWN_ISSUES.md)
 - [Seguimiento de repositorios](UPSTREAM_TRACKING.md) · [Política de activos](docs/asset-policy.md)
+
+## macOS
+
+La descarga actual es para Windows x64. Para investigar Apple Silicon se partiría de la versión de Xbox, porque VIctory-JC ya implementa parte de sus servicios y traduce sus shaders a DXIL. Una primera comprobación de compatibilidad en macOS necesitaría una compilación Windows x64 genérica y un entorno Wine con traducción de DirectX a Metal. El objetivo inicial sería obtener registros de arranque, comprobar la creación del dispositivo y renderizar una escena sencilla. La versión de PS5 necesita su propio cargador y su propia adaptación de servicios y gráficos.
 
 ## Créditos y licencia
 
