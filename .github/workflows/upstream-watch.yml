@@ -1,0 +1,59 @@
+name: Upstream review candidates
+
+on:
+  schedule:
+    - cron: '19 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/upstream-watch.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-watch
+  cancel-in-progress: true
+
+jobs:
+  inspect:
+    if: github.repository == 'casiproencia/VIctory-JC'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Compare public heads with reviewed revisions
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo '## Candidatos de actualización' >> "$GITHUB_STEP_SUMMARY"
+          echo '| Origen | Estado |' >> "$GITHUB_STEP_SUMMARY"
+          echo '|---|---|' >> "$GITHUB_STEP_SUMMARY"
+          while read -r repo reviewed; do
+            if head=$(gh api "repos/$repo/commits?per_page=1" --jq '.[0].sha' 2>/dev/null) && [[ "$head" =~ ^[a-f0-9]{40}$ ]]; then
+              if [[ "$reviewed" == '-' ]]; then
+                result="[Accesible para revisión](https://github.com/$repo/commit/$head)"
+              elif [[ "$head" == "$reviewed"* ]]; then
+                result="Sin cambios respecto a $reviewed"
+              else
+                result="[Revisar $reviewed…${head:0:7}](https://github.com/$repo/compare/$reviewed...$head)"
+              fi
+            else
+              result='Sin revisión pública confirmada en esta ejecución'
+            fi
+            printf '| %s | %s |\n' "$repo" "$result" >> "$GITHUB_STEP_SUMMARY"
+          done <<'REPOSITORIES'
+          vix0e0e/VIctory-LITE f702b8022a9f525787af5f804e97ec0b4cb2e5dd
+          Marvisak/VIctory 63bcca4
+          fxceless/victory-fork 368967f
+          Spaghetih/victory-sley-fork d281f6e
+          rorodev6/victory-nvidia-megafork 79f36b3
+          ZigZagBoi1/ScarlettPort ee24dbf
+          tshadofr/Leila 7c2eac172ec41b07b98bdbb0bae449cb7784b448
+          trustno1-coder/VIctory-NVIDIA f72cec7
+          amirshaker000/PAG6Port 724ee73
+          zortos293/XSEmu 161e2bf
+          Dathinel/victory-4gb ed8e707
+          zm0kiemedia/Neptune_VI -
+          avatarmanz/VIctory-7900XTX -
+          REPOSITORIES
