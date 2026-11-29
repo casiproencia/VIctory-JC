@@ -1,0 +1,43 @@
+name: Windows x64 reference
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/windows-reference.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-reference
+  cancel-in-progress: false
+
+jobs:
+  reference:
+    if: github.repository == 'casiproencia/VIctory-JC'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - name: Check out preserved VIctory-LITE v5.3
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f702b8022a9f525787af5f804e97ec0b4cb2e5dd
+          persist-credentials: false
+      - name: Verify reference inputs
+        shell: pwsh
+        run: |
+          git rev-parse HEAD
+          rustc --version
+          cargo --version
+      - name: Build vanilla Windows x64
+        run: cargo build --locked --release --target x86_64-pc-windows-msvc -p victory
+      - name: Run format and shader unit tests
+        run: cargo test --locked --release --target x86_64-pc-windows-msvc -p victory-formats -p victory-shader --lib
+      - name: Smoke test and record SHA256
+        shell: pwsh
+        run: |
+          $binary = 'target/x86_64-pc-windows-msvc/release/victory.exe'
+          & $binary --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-FileHash -Algorithm SHA256 -LiteralPath $binary
