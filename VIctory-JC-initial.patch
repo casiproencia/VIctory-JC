@@ -1,0 +1,283 @@
+From f23038cc7b7e657daabeb858a09cfc65cbc50fcf Mon Sep 17 00:00:00 2001
+From: VIctory-JC <casiproencia@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 22:15:27 +0100
+Subject: [PATCH 1/2] Add opt-in Present cadence and memory benchmark
+
+---
+ crates/victory-gpu/src/queue.rs              |   5 +
+ crates/victory-gpu/src/queue/jc_benchmark.rs | 204 +++++++++++++++++++
+ 2 files changed, 209 insertions(+)
+ create mode 100644 crates/victory-gpu/src/queue/jc_benchmark.rs
+
+diff --git a/crates/victory-gpu/src/queue.rs b/crates/victory-gpu/src/queue.rs
+index 2a908ec..522ad38 100644
+--- a/crates/victory-gpu/src/queue.rs
++++ b/crates/victory-gpu/src/queue.rs
+@@ -926,6 +926,8 @@ extern "system" fn present(
+         release_held(forces());
+     }
+     let frame = FRAMES.fetch_add(1, Ordering::Relaxed) + 1;
++    #[cfg(all(windows, feature = "diagnostics"))]
++    jc_benchmark::present();
+     if frame.is_power_of_two() {
+         let (draws, dispatches) = crate::list::take_counts();
+         #[cfg(windows)]
+@@ -1049,6 +1051,9 @@ extern "system" fn present(
+     S_OK
+ }
+ 
++#[cfg(all(windows, feature = "diagnostics"))]
++mod jc_benchmark;
++
+ /// Diagnostics: the title's present is over.
+ #[cfg(all(windows, feature = "diagnostics"))]
+ fn frame_ends() {
+diff --git a/crates/victory-gpu/src/queue/jc_benchmark.rs b/crates/victory-gpu/src/queue/jc_benchmark.rs
+new file mode 100644
+index 0000000..f6c7d7d
+--- /dev/null
++++ b/crates/victory-gpu/src/queue/jc_benchmark.rs
+@@ -0,0 +1,204 @@
++//! Opt-in benchmark of the title's Present cadence, independent of the overlay.
++use std::fs::{self, File};
++use std::io::{self, BufWriter, Write};
++use std::path::{Path, PathBuf};
++use std::sync::{Mutex, OnceLock};
++use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
++
++use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_F4};
++use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
++
++const SAMPLE_LIMIT: usize = 120_000;
++const DEFAULT_SECONDS: u64 = 90;
++
++struct State {
++    directory: PathBuf,
++    seconds: u64,
++    key_down: bool,
++    run: Option<Run>,
++}
++
++struct Run {
++    start: Instant,
++    last: Instant,
++    frames: Vec<Duration>,
++    first_draw: u64,
++    memory: Vec<MemorySample>,
++}
++
++struct MemorySample {
++    elapsed: Duration,
++    working_set: u64,
++    private_commit: u64,
++    gpu: Option<[[u64; 4]; 2]>,
++}
++
++pub(super) fn present() {
++    static STATE: OnceLock<Option<Mutex<State>>> = OnceLock::new();
++    let Some(state) = STATE.get_or_init(|| {
++        let directory = PathBuf::from(std::env::var_os("VICTORY_JC_BENCHMARK_DIR")?);
++        if !directory.is_absolute() {
++            tracing::warn!("VICTORY_JC_BENCHMARK_DIR must be an absolute path");
++            return None;
++        }
++        if let Err(error) = victory_core::ensure_outside_repo(&directory) {
++            tracing::warn!(%error, "benchmark directory rejected");
++            return None;
++        }
++        let seconds = std::env::var("VICTORY_JC_BENCHMARK_SECONDS")
++            .ok()
++            .and_then(|value| value.parse().ok())
++            .filter(|seconds| (60..=120).contains(seconds))
++            .unwrap_or(DEFAULT_SECONDS);
++        Some(Mutex::new(State { directory, seconds, key_down: false, run: None }))
++    }) else {
++        return;
++    };
++
++    let mut state = state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++    // SAFETY: reads a virtual key and, when necessary, the active window's process.
++    let down = unsafe { GetAsyncKeyState(i32::from(VK_F4)) } < 0;
++    let pressed = down && !state.key_down;
++    state.key_down = down;
++    let now = Instant::now();
++    let seconds = state.seconds;
++    let Some(run) = state.run.as_mut() else {
++        if pressed && foreground() {
++            state.run = Some(Run {
++                start: now,
++                last: now,
++                frames: Vec::with_capacity(4096),
++                first_draw: crate::draw::drawn(),
++                memory: vec![memory_sample(Duration::ZERO)],
++            });
++            tracing::info!(seconds, "VIctory-JC benchmark started");
++        }
++        return;
++    };
++    let elapsed = now.saturating_duration_since(run.start);
++    let interval = now.saturating_duration_since(run.last);
++    run.last = now;
++    run.frames.push(interval);
++    if let Some(previous) = run.memory.last()
++        && elapsed.saturating_sub(previous.elapsed) >= Duration::from_secs(1)
++    {
++        run.memory.push(memory_sample(elapsed));
++    }
++    if elapsed < Duration::from_secs(seconds) && run.frames.len() < SAMPLE_LIMIT {
++        return;
++    }
++
++    let run = state.run.take().expect("benchmark run is active");
++    let directory = state.directory.clone();
++    let draws = crate::draw::drawn().saturating_sub(run.first_draw);
++    drop(state);
++    match export(&directory, run, seconds, draws) {
++        Ok(path) => tracing::info!(directory = %path.display(), "VIctory-JC benchmark saved"),
++        Err(error) => tracing::warn!(%error, "VIctory-JC benchmark could not be saved"),
++    }
++}
++
++fn foreground() -> bool {
++    let mut process = 0;
++    // SAFETY: this function only reads the foreground window's process ID.
++    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut process) };
++    process == std::process::id()
++}
++
++fn memory_sample(elapsed: Duration) -> MemorySample {
++    let (working_set, private_commit) = crate::copystat::process_memory();
++    let gpu = crate::host::host().and_then(|host| host.video_memory_groups());
++    MemorySample { elapsed, working_set, private_commit, gpu }
++}
++
++fn millis(duration: Duration) -> f64 {
++    duration.as_secs_f64() * 1000.0
++}
++
++fn percentile(sorted: &[Duration], percent: usize) -> Duration {
++    sorted[(sorted.len() * percent).div_ceil(100) - 1]
++}
++
++fn fps(frames: usize, elapsed: Duration) -> Option<f64> {
++    (!elapsed.is_zero()).then(|| frames as f64 / elapsed.as_secs_f64())
++}
++
++fn export(root: &Path, run: Run, seconds: u64, draws: u64) -> Result<PathBuf, Box<dyn std::error::Error>> {
++    victory_core::ensure_outside_repo(root)?;
++    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
++    let output = root.join(format!("benchmark-{stamp}-{}", std::process::id()));
++    fs::create_dir_all(root)?;
++    fs::create_dir(&output)?;
++
++    let mut frames = BufWriter::new(File::create(output.join("frames.csv"))?);
++    writeln!(frames, "interval_index,elapsed_ms,interval_ms")?;
++    let mut elapsed = Duration::ZERO;
++    for (index, interval) in run.frames.iter().copied().enumerate() {
++        elapsed += interval;
++        writeln!(frames, "{},{:.6},{:.6}", index + 1, millis(elapsed), millis(interval))?;
++    }
++    frames.flush()?;
++
++    let mut memory = BufWriter::new(File::create(output.join("memory.csv"))?);
++    writeln!(memory, "elapsed_ms,working_set_bytes,private_commit_bytes,local_used_bytes,local_budget_bytes,nonlocal_used_bytes,nonlocal_budget_bytes")?;
++    for sample in run.memory {
++        write!(memory, "{:.3},{},{}", millis(sample.elapsed), sample.working_set, sample.private_commit)?;
++        match sample.gpu {
++            Some([[local_budget, local_used, ..], [shared_budget, shared_used, ..]]) =>
++                writeln!(memory, ",{local_used},{local_budget},{shared_used},{shared_budget}")?,
++            None => writeln!(memory, ",,,,")?,
++        }
++    }
++    memory.flush()?;
++
++    let mut sorted = run.frames;
++    sorted.sort_unstable();
++    let count = sorted.len();
++    let slow_count = count.div_ceil(100);
++    let slow_total: Duration = sorted[count - slow_count..].iter().sum();
++    let mut summary = BufWriter::new(File::create(output.join("summary.txt"))?);
++    writeln!(summary, "schema=1\nmeasurement=title_present_intervals\nversion={}", env!("CARGO_PKG_VERSION"))?;
++    writeln!(summary, "commit={}", option_env!("VICTORY_JC_COMMIT").unwrap_or("unrecorded"))?;
++    writeln!(summary, "seconds_requested={seconds}\nelapsed_ms={:.3}\nintervals={count}", millis(elapsed))?;
++    writeln!(summary, "sample_limit_reached={}\nhost_draw_counter_delta={draws}", count == SAMPLE_LIMIT)?;
++    writeln!(summary, "logical_threads={}", std::thread::available_parallelism().map_or(0, |n| n.get()))?;
++    for name in ["PROCESSOR_IDENTIFIER", "VICTORY_DISPLAY_MODE", "VICTORY_RENDER_SCALE", "VICTORY_TEXTURE_MAX_DIM", "VICTORY_PANEL"] {
++        let value = std::env::var(name).unwrap_or_else(|_| "(unset)".into());
++        writeln!(summary, "{name}={}", value.replace(['\r', '\n'], " "))?;
++    }
++    metric(&mut summary, "fps_mean", fps(count, elapsed))?;
++    metric(&mut summary, "fps_min", fps(1, sorted[count - 1]))?;
++    metric(&mut summary, "fps_1pct_low", fps(slow_count, slow_total))?;
++    for percent in [50, 95, 99] {
++        writeln!(summary, "frame_ms_p{percent}={:.6}", millis(percentile(&sorted, percent)))?;
++    }
++    summary.flush()?;
++    Ok(output)
++}
++
++fn metric(out: &mut impl Write, name: &str, value: Option<f64>) -> io::Result<()> {
++    match value {
++        Some(value) => writeln!(out, "{name}={value:.6}"),
++        None => writeln!(out, "{name}=unavailable"),
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn nearest_rank_handles_short_and_long_runs() {
++        let short = [Duration::from_millis(250)];
++        assert_eq!(percentile(&short, 99), short[0]);
++        let sorted: Vec<_> = (1..=200).map(Duration::from_millis).collect();
++        assert_eq!(percentile(&sorted, 50), Duration::from_millis(100));
++        assert_eq!(percentile(&sorted, 99), Duration::from_millis(198));
++    }
++
++    #[test]
++    fn rates_use_elapsed_time_and_zero_is_unknown() {
++        assert_eq!(fps(10, Duration::from_secs(2)), Some(5.0));
++        assert_eq!(fps(10, Duration::ZERO), None);
++    }
++}
+-- 
+2.56.1
+
+
+From 243605e00522822509491967c8ba35cfdfb4af0d Mon Sep 17 00:00:00 2001
+From: VIctory-JC <casiproencia@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 22:15:27 +0100
+Subject: [PATCH 2/2] Reuse guarded AVX2 word comparison on opt-in buffer
+ refreshes
+
+---
+ crates/victory-gpu/src/shadow.rs | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/crates/victory-gpu/src/shadow.rs b/crates/victory-gpu/src/shadow.rs
+index 85426d9..4399270 100644
+--- a/crates/victory-gpu/src/shadow.rs
++++ b/crates/victory-gpu/src/shadow.rs
+@@ -4229,7 +4229,16 @@ impl Shadow {
+                 // refresh lie apart.
+                 let held = unsafe { std::slice::from_raw_parts_mut(self.data.add(at - start), n) };
+                 let was = crate::host::upcheck::on().then(|| held.to_vec());
+-                let runs = if whole { vec![(0, n)] } else { dword_runs(at, held, title, 0) };
++                let runs = if whole {
++                    vec![(0, n)]
++                } else {
++                    static AVX2_REFRESH: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++                    if *AVX2_REFRESH.get_or_init(|| std::env::var_os("VICTORY_JC_AVX2_REFRESH").is_some_and(|v| v == "1")) {
++                        word_runs(at, held, title)
++                    } else {
++                        dword_runs(at, held, title, 0)
++                    }
++                };
+                 for &(a, len) in &runs {
+                     held[a..a + len].copy_from_slice(&title[a..a + len]);
+                     self.changed(at - start + a, at - start + a + len);
+-- 
+2.56.1
+
