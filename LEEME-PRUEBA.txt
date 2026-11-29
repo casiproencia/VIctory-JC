@@ -1,0 +1,31 @@
+VIctory-JC - Primera prueba de arranque, Windows 11 x64
+Variante experimental Zen 3 para Ryzen 5 5600X.
+
+1. Descomprime el ZIP completo en D:\VIctory-JC-Prueba.
+2. Abre Probar.cmd. Si pide tablas, arrastra el victory.exe de tu
+   VIctory-LITE v5.3 anterior a la ventana y pulsa Intro.
+   Tambien puedes indicar un bcpack-tables.bin que ya tengas.
+   El archivo original solo se lee.
+3. Si el juego no esta en D:\GTA VI v1.0.2.1, indica su carpeta
+   cuando el lanzador la pida. El ejecutable esperado se llama
+   game_scarlett_master.exe.
+4. Comprueba si salen el menu, el audio y luego la imagen 3D.
+   La primera carga puede tardar mientras se prepara la cache.
+5. F3 activa el overlay. F4 inicia el benchmark opcional de 90 s.
+   Los informes quedan en la subcarpeta Logs.
+
+El arranque usa Series S, 1080p de salida y los ajustes heredados de
+VIctory-LITE. Se deja el cambio AVX2 apagado para la primera prueba.
+La cache y la carpeta Data que usa esta prueba son independientes de
+las instalaciones anteriores. La carpeta Data nueva puede mostrar un
+perfil sin partidas la primera vez.
+
+El paquete incluye el ejecutable de compatibilidad, los archivos de
+arranque y el codigo correspondiente a los cambios en forma de parches.
+El commit del workflow figura en BUILD.txt. El codigo base es:
+https://github.com/vix0e0e/VIctory-LITE/commit/f702b8022a9f525787af5f804e97ec0b4cb2e5dd
+Repositorio, historial, licencia y creditos de los cambios:
+https://github.com/casiproencia/VIctory-JC
+
+La build se comprueba en Windows x64. El arranque del juego y la
+imagen quedan pendientes de prueba en el ordenador objetivo.

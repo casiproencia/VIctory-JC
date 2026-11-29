@@ -1,0 +1,65 @@
+From 9c18b627dc328ca5d3922fa3631d5566e0a31615 Mon Sep 17 00:00:00 2001
+From: VIctory-JC <casiproencia@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 22:44:36 +0100
+Subject: [PATCH] Read BCPack constants from an external sidecar on portable
+ builds
+
+---
+ crates/victory-formats/src/bcpack.rs       | 15 ++++++++++++---
+ crates/victory-hle/src/modules/dstorage.rs |  4 ++--
+ 2 files changed, 14 insertions(+), 5 deletions(-)
+
+diff --git a/crates/victory-formats/src/bcpack.rs b/crates/victory-formats/src/bcpack.rs
+index 1ab232d..2d3a709 100644
+--- a/crates/victory-formats/src/bcpack.rs
++++ b/crates/victory-formats/src/bcpack.rs
+@@ -10,7 +10,7 @@
+ //! dictionary that stands in for blocks -1 to -255) and the residuals of the
+ //! endpoints and indices against them. The models, the index rank tables,
+ //! the BC7 control codes and the dictionaries are constants of the format,
+-//! kept in `bcpack-tables.bin` beside this file ([`Tables::builtin`]).
++//! loaded from `bcpack-tables.bin` next to the running executable.
+ 
+ use std::fmt;
+ 
+@@ -119,9 +119,18 @@ impl Reader<'_> {
+ }
+ 
+ impl Tables {
+-    /// The tables VIctory ships with.
++    /// Load the external format tables from beside the executable.
+     pub fn builtin() -> Result<Tables, Error> {
+-        Tables::parse(include_bytes!("bcpack-tables.bin"))
++        use std::io::Read;
++        let mut path = std::env::current_exe().map_err(|_| Error("cannot resolve executable path"))?;
++        path.set_file_name("bcpack-tables.bin");
++        let file = std::fs::File::open(path)
++            .map_err(|_| Error("place bcpack-tables.bin beside the executable"))?;
++        let mut bytes = Vec::with_capacity(TABLES_SIZE + 1);
++        file.take((TABLES_SIZE + 1) as u64)
++            .read_to_end(&mut bytes)
++            .map_err(|_| Error("cannot read external table file"))?;
++        Tables::parse(&bytes)
+     }
+ 
+     /// Reads the table file: 128 x 9 u16 model frequencies (per bucket, the
+diff --git a/crates/victory-hle/src/modules/dstorage.rs b/crates/victory-hle/src/modules/dstorage.rs
+index 695dc7a..87981ac 100644
+--- a/crates/victory-hle/src/modules/dstorage.rs
++++ b/crates/victory-hle/src/modules/dstorage.rs
+@@ -1530,10 +1530,10 @@ fn bcpack_tables() -> Result<&'static Tables, HRESULT> {
+     }
+ }
+ 
+-/// The tables VIctory ships with.
++/// The format tables available to the runtime.
+ #[cfg(not(test))]
+ fn load_bcpack_tables() -> Result<Tables, String> {
+-    Tables::builtin().map_err(|e| format!("the built-in BCPack tables: {e}"))
++    Tables::builtin().map_err(|e| format!("the BCPack format tables: {e}"))
+ }
+ 
+ /// Tests decode streams made against tables of their own, from this folder.
+-- 
+2.56.1
+
