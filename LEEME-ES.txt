@@ -1,0 +1,22 @@
+VIctory-JC · Entrega inicial de código
+
+Este ZIP contiene la documentación y dos parches independientes del motor.
+El binario de referencia se compiló en GitHub Actions. La distribución del
+ejecutable queda pendiente de aclarar los permisos de las tablas BCPack
+embebidas en la build original. Este archivo no contiene el ejecutable del
+motor, archivos del juego, SDK de Xbox ni cachés.
+
+GitHub: https://github.com/casiproencia/VIctory-JC
+Build de referencia: https://github.com/casiproencia/VIctory-JC/actions/runs/46310675634
+Build experimental: https://github.com/casiproencia/VIctory-JC/actions/runs/46311699910
+
+El experimento se aplica con:
+  git am VIctory-JC-initial.patch
+sobre la referencia f702b8022a9f525787af5f804e97ec0b4cb2e5dd o un descendiente
+cuyo código del motor siga intacto. Los cambios no requieren aplicar parches
+al ejecutable del juego desde el instalador ni migrar partidas. Para el
+diagnóstico, consulta BENCHMARKS.md.
+
+Créditos: Marvisak, vix0e0e y los contribuidores acreditados por VIctory-LITE.
+El experimento AVX2 se inspira en el parche 0027 de tshadofr/Leila. Estos
+cambios de código se distribuyen con GPL-3.0-or-later. Ver LICENSE.

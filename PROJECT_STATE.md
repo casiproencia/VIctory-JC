@@ -1,0 +1,16 @@
+# VIctory-JC al 29 de noviembre de 2026
+
+Fork de [VIctory-LITE](https://github.com/vix0e0e/VIctory-LITE) en [casiproencia/VIctory-JC](https://github.com/casiproencia/VIctory-JC). Se preservó el historial. La referencia usa el commit `f702b8022a9f525787af5f804e97ec0b4cb2e5dd`, identificado como v5.3 en el historial. Git no devolvió etiquetas en el origen.
+
+| Rama | Uso y estado |
+|---|---|
+| main | Desarrollo y workflow de referencia |
+| upstream | Árbol original v5.3 fijado en el commit indicado |
+| experimental | Serie de parches y workflow que la aplica a un árbol temporal antes de compilar |
+| stable | Rama reservada, sin versiones verificadas en el equipo |
+
+La [ejecución de referencia](https://github.com/casiproencia/VIctory-JC/actions/runs/46310675634) terminó correctamente en Windows x64 MSVC y generó SHA256 en el registro. Incluyó pruebas unitarias de formatos y shaders y un arranque de `victory.exe --help`. La [ejecución experimental](https://github.com/casiproencia/VIctory-JC/actions/runs/46311699910) verifica las variantes genérica y Zen 3.
+
+La primera serie contiene dos commits independientes. El primero instrumenta las llamadas Present del título. El segundo añade una ruta optativa de comparación AVX2 durante el refresco de copias de buffers. Ambos se pueden revertir por commit tras aplicar la serie con Git. El port conserva las condiciones de la GPL-3.0-or-later del código base.
+
+El ejecutable incluye las tablas BCPack mediante `include_bytes!`. La [política de activos](https://github.com/vix0e0e/VIctory-LITE/blob/f702b8022a9f525787af5f804e97ec0b4cb2e5dd/docs/asset-policy.md) excluye esas tablas de la GPL del proyecto y no identifica una licencia de redistribución aparte. El workflow verifica el binario dentro del runner. La publicación del ejecutable y las Releases quedan pendientes de acreditar los derechos de distribución de esas tablas o resolver su carga sin incorporarlas.
