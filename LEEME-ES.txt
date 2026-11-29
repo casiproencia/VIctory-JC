@@ -8,7 +8,7 @@ motor, archivos del juego, SDK de Xbox ni cachés.
 
 GitHub: https://github.com/casiproencia/VIctory-JC
 Build de referencia: https://github.com/casiproencia/VIctory-JC/actions/runs/46310675634
-Build experimental: https://github.com/casiproencia/VIctory-JC/actions/runs/46311699910
+Build experimental: https://github.com/casiproencia/VIctory-JC/actions/runs/46312176490
 
 El experimento se aplica con:
   git am VIctory-JC-initial.patch

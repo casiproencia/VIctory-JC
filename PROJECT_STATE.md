@@ -7,9 +7,10 @@ Fork de [VIctory-LITE](https://github.com/vix0e0e/VIctory-LITE) en [casiproencia
 | main | Desarrollo y workflow de referencia |
 | upstream | Árbol original v5.3 fijado en el commit indicado |
 | experimental | Serie de parches y workflow que la aplica a un árbol temporal antes de compilar |
+| opt/avx2-refresh | Cambio de código AVX2 aislado en `4ebe06a` |
 | stable | Rama reservada, sin versiones verificadas en el equipo |
 
-La [ejecución de referencia](https://github.com/casiproencia/VIctory-JC/actions/runs/46310675634) terminó correctamente en Windows x64 MSVC y generó SHA256 en el registro. Incluyó pruebas unitarias de formatos y shaders y un arranque de `victory.exe --help`. La [ejecución experimental](https://github.com/casiproencia/VIctory-JC/actions/runs/46311699910) verifica las variantes genérica y Zen 3.
+La [ejecución de referencia](https://github.com/casiproencia/VIctory-JC/actions/runs/46310675634) terminó correctamente en Windows x64 MSVC y generó SHA256 en el registro. Incluyó pruebas unitarias de formatos y shaders y un arranque de `victory.exe --help`. La [segunda ejecución experimental](https://github.com/casiproencia/VIctory-JC/actions/runs/46312176490) compiló las variantes genérica y Zen 3. La primera detectó una dependencia faltante del benchmark, corregida en `3bf3e2d`. Las pruebas específicas se ejecutan en la variante genérica.
 
 La primera serie contiene dos commits independientes. El primero instrumenta las llamadas Present del título. El segundo añade una ruta optativa de comparación AVX2 durante el refresco de copias de buffers. Ambos se pueden revertir por commit tras aplicar la serie con Git. El port conserva las condiciones de la GPL-3.0-or-later del código base.
 

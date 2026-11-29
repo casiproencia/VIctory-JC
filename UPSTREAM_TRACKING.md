@@ -16,6 +16,6 @@
 | zm0kiemedia/Neptune_VI | HTTP 404 en el API de GitHub. Hay notas históricas indexadas pero no se obtuvo el árbol de código actual. |
 | avatarmanz/VIctory-7900XTX | HTTP 404 en el API. LITE contiene una descripción heredada con créditos. |
 | Neptune de Traffic e imgone | Atribución histórica en Neptune VI. No se verificó el repositorio original público. |
-| WelcomeToFlorida | No se localizó un origen público verificable. |
+| [GuoqiFish/WelcomeToFlorida](https://github.com/GuoqiFish/WelcomeToFlorida) | `f38df9c`, público. Adaptador C++, scripts y motores importados. Unlicense en componentes propios y licencias separadas para los importados. |
 
-El seguimiento automático se limitará a consultar metadatos de ramas y commits públicos. Un cambio detectado debe generar un candidato revisable. Ningún código entrante deberá ejecutarse en un job con secretos o escritura de repositorio. Conservar anotados el SHA revisado, licencia por componente y explicación de qué incorpora cada propuesta. No hay rastreo periódico activo en esta entrega.
+El [seguimiento de GitHub Actions](https://github.com/casiproencia/VIctory-JC/actions/workflows/upstream-watch.yml) está activo, con una ejecución por hora prevista en el minuto 19. Su primera ejecución por cambio del workflow pasó. Consulta metadatos públicos con permiso de lectura y genera en el resumen candidatos con enlaces de comparación frente al SHA revisado. No fusiona ni recompila al detectar cambios. Los SHA revisados se ajustan al aprobar cada actualización.
