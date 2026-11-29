@@ -1,0 +1,86 @@
+name: Windows portable boot test
+
+on:
+  push:
+    branches: [experimental]
+    paths:
+      - '.github/workflows/windows-portable.yml'
+      - 'VIctory-JC-*.patch'
+      - 'Preparar-Tablas.cs'
+      - 'Probar.cmd'
+      - 'LEEME-PRUEBA.txt'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-portable
+  cancel-in-progress: true
+
+jobs:
+  portable:
+    if: github.repository == 'casiproencia/VIctory-JC'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      RUSTFLAGS: '-C target-cpu=znver3'
+      VICTORY_JC_COMMIT: ${{ github.sha }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Apply the reviewed engine changes
+        run: |
+          git -c user.name=VIctory-JC -c user.email=ci@example.invalid am --no-gpg-sign VIctory-JC-initial.patch VIctory-JC-sidecar.patch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test local extraction and remove tables from build inputs
+        run: |
+          $table = 'crates/victory-formats/src/bcpack-tables.bin'
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+          New-Item -ItemType Directory portable | Out-Null
+          & $csc /nologo /optimize+ /target:exe /platform:x64 /out:portable/Preparar-Tablas.exe Preparar-Tablas.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $fixture = Join-Path $env:RUNNER_TEMP 'jc-test-input.bin'
+          $out = Join-Path $env:RUNNER_TEMP 'jc-test-tables.bin'
+          $invalid = Join-Path $env:RUNNER_TEMP 'jc-invalid-input.bin'
+          [IO.File]::WriteAllBytes($fixture, ([byte[]](1,2,3) + [IO.File]::ReadAllBytes((Resolve-Path $table)) + [byte]4))
+          & ./portable/Preparar-Tablas.exe $fixture $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash $out).Hash -ne (Get-FileHash $table).Hash) { throw 'Table extraction differs' }
+          [IO.File]::WriteAllBytes($invalid, [byte[]](5,6,7))
+          & ./portable/Preparar-Tablas.exe $invalid $out
+          if ($LASTEXITCODE -ne 0) { throw 'Existing sidecar was not reused' }
+          Remove-Item $out
+          & ./portable/Preparar-Tablas.exe $invalid $out
+          if ($LASTEXITCODE -eq 0 -or (Test-Path $out)) { throw 'Invalid input was not rejected' }
+          Remove-Item $fixture, $invalid
+          git rm -- $table
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -c user.name=VIctory-JC -c user.email=ci@example.invalid commit -m 'Exclude format table data from portable distribution'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compile and smoke test the Zen 3 engine
+        run: |
+          cargo build --locked --profile diag --features diagnostics --target x86_64-pc-windows-msvc -p victory
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $binary = 'target/x86_64-pc-windows-msvc/diag/victory.exe'
+          & $binary --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item $binary portable/
+      - name: Package the tool and corresponding source
+        run: |
+          Copy-Item -Path Probar.cmd, Play-4GB-VRAM.cmd, LEEME-PRUEBA.txt, LICENSE -Destination portable/
+          git archive --format=zip -o portable/VIctory-JC-Fuente.zip HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          @("variant=windows-x64-zen3", "workflow_commit=$env:GITHUB_SHA", "base=f702b8022a9f525787af5f804e97ec0b4cb2e5dd") | Set-Content -Encoding utf8 portable/BUILD.txt
+          Get-ChildItem portable -File | Get-FileHash -Algorithm SHA256 | ForEach-Object {
+            '{0}  {1}' -f $_.Hash, (Split-Path -Leaf $_.Path)
+          } | Set-Content -Encoding ascii portable/SHA256SUMS.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: VIctory-JC-Prueba-Windows-Zen3
+          path: portable/
+          if-no-files-found: error
+          retention-days: 30
