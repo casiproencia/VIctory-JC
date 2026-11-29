@@ -1,14 +1,49 @@
-From f23038cc7b7e657daabeb858a09cfc65cbc50fcf Mon Sep 17 00:00:00 2001
+From 2e0945db4760f229cd16e244fe615fdc766d1f0a Mon Sep 17 00:00:00 2001
 From: VIctory-JC <casiproencia@users.noreply.github.com>
 Date: Sun, 29 Nov 2026 22:15:27 +0100
 Subject: [PATCH 1/2] Add opt-in Present cadence and memory benchmark
 
 ---
+ Cargo.lock                                   |   1 +
+ crates/victory-gpu/Cargo.toml                |   3 +-
  crates/victory-gpu/src/queue.rs              |   5 +
  crates/victory-gpu/src/queue/jc_benchmark.rs | 204 +++++++++++++++++++
- 2 files changed, 209 insertions(+)
+ 4 files changed, 212 insertions(+), 1 deletion(-)
  create mode 100644 crates/victory-gpu/src/queue/jc_benchmark.rs
 
+diff --git a/Cargo.lock b/Cargo.lock
+index 29bab8c..0183b1b 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -677,6 +677,7 @@ dependencies = [
+  "blake3",
+  "tempfile",
+  "tracing",
++ "victory-core",
+  "victory-formats",
+  "victory-pipeline",
+  "victory-shader",
+diff --git a/crates/victory-gpu/Cargo.toml b/crates/victory-gpu/Cargo.toml
+index 16c7495..16c4754 100644
+--- a/crates/victory-gpu/Cargo.toml
++++ b/crates/victory-gpu/Cargo.toml
+@@ -12,6 +12,7 @@ blake3.workspace = true
+ zlib-rs.workspace = true
+ tracing.workspace = true
+ anyhow.workspace = true
++victory-core = { workspace = true, optional = true }
+ victory-formats.workspace = true
+ victory-pipeline.workspace = true
+ victory-shader.workspace = true
+@@ -24,7 +25,7 @@ tempfile.workspace = true
+ 
+ [features]
+ # Debugging switches (frame capture, the host debug layer, per-draw data).
+-diagnostics = []
++diagnostics = ["dep:victory-core"]
+ 
+ [lints]
+ workspace = true
 diff --git a/crates/victory-gpu/src/queue.rs b/crates/victory-gpu/src/queue.rs
 index 2a908ec..522ad38 100644
 --- a/crates/victory-gpu/src/queue.rs
@@ -246,7 +281,7 @@ index 0000000..f6c7d7d
 2.56.1
 
 
-From 243605e00522822509491967c8ba35cfdfb4af0d Mon Sep 17 00:00:00 2001
+From 9264e0cedd86ccecfb496c1ad8f293348066f31c Mon Sep 17 00:00:00 2001
 From: VIctory-JC <casiproencia@users.noreply.github.com>
 Date: Sun, 29 Nov 2026 22:15:27 +0100
 Subject: [PATCH 2/2] Reuse guarded AVX2 word comparison on opt-in buffer
