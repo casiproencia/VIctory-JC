@@ -1,0 +1,52 @@
+name: Windows x64 experimental
+
+on:
+  push:
+    branches: [experimental]
+    paths: ['.github/workflows/windows-experimental.yml', 'VIctory-JC-initial.patch']
+
+permissions:
+  contents: read
+
+jobs:
+  experimental:
+    if: github.repository == 'casiproencia/VIctory-JC'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: generic
+            rustflags: ''
+          - variant: zen3
+            rustflags: '-C target-cpu=znver3'
+    env:
+      RUSTFLAGS: ${{ matrix.rustflags }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Materialize reviewed source changes
+        shell: pwsh
+        run: |
+          git merge-base --is-ancestor f702b8022a9f525787af5f804e97ec0b4cb2e5dd HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -c user.name=VIctory-JC -c user.email=ci@example.invalid am --no-gpg-sign VIctory-JC-initial.patch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $revision = git rev-parse HEAD
+          "VICTORY_JC_COMMIT=$revision" >> $env:GITHUB_ENV
+          git log -2 --format=oneline
+      - name: Compile Windows x64 with diagnostics
+        run: cargo build --locked --profile diag --features diagnostics --target x86_64-pc-windows-msvc -p victory
+      - name: Test benchmark and refresh comparison
+        if: matrix.variant == 'generic'
+        shell: pwsh
+        run: |
+          cargo test --locked --profile diag --features diagnostics --target x86_64-pc-windows-msvc -p victory-gpu --lib jc_benchmark
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --profile diag --features diagnostics --target x86_64-pc-windows-msvc -p victory-gpu --lib word_runs_are_the_dword_runs
+      - name: Record build SHA256
+        shell: pwsh
+        run: Get-FileHash -Algorithm SHA256 -LiteralPath target/x86_64-pc-windows-msvc/diag/victory.exe
